@@ -929,11 +929,15 @@ def analizar_y_graficar_casos_de_estudio(codigos_productos, df_ventas_completo, 
                                         target_column='cantidad', 
                                         winning_col='modelo_ganador_MASE', 
                                         metric_col='MASE_ganador', 
-                                        models_available=['Lineal', 'Cuadrático', 'KNN', 'SARIMA']):
+                                        models_available=['Lineal', 'Cuadrático', 'KNN', 'SARIMA'],
+                                        anonimizar=False):
     """
     (v24.9 - Modificación Tesis)
     - El eje X ahora muestra AÑOS en lugar de 'Mes (número)' para
       mejorar la interpretabilidad académica.
+    - anonimizar=True: etiqueta cada producto como "SKU A, B, ..." (sin código ni
+      descripción) y muestra la serie en escala relativa (valor / media de la serie).
+      El MASE es invariante a la escala, por lo que la métrica mostrada no cambia.
     """
     print(f"\n--- Analizando Casos de Estudio Específicos (Target: {target_column}) ---")
     
@@ -945,7 +949,8 @@ def analizar_y_graficar_casos_de_estudio(codigos_productos, df_ventas_completo, 
          print("Advertencia: df_ventas_completo está vacío.")
          return
     
-    for codigo in codigos_productos:
+    for idx_caso, codigo in enumerate(codigos_productos):
+        etiqueta_anonima = f"SKU {chr(ord('A') + idx_caso)}"
         df_producto = df_ventas_completo[df_ventas_completo['codigo_producto'] == codigo].copy().sort_values('mes')
         if df_producto.empty:
             print(f" - ADVERTENCIA: No se encontraron datos de ventas para el producto {codigo}.")
@@ -966,8 +971,12 @@ def analizar_y_graficar_casos_de_estudio(codigos_productos, df_ventas_completo, 
         
         X = df_producto[['FECHA_MES_NRO']].values
         y = df_producto[target_column].values
-        
-        if len(X) < 2: 
+        if anonimizar:
+            escala = np.mean(y) if np.mean(y) != 0 else 1.0
+            y = y / escala
+            nombre_articulo = etiqueta_anonima
+
+        if len(X) < 2:
              print(f" - INFO: Datos insuficientes para graficar modelo para {codigo}.")
              mejor_modelo = 'N/A'
         
@@ -1039,7 +1048,11 @@ def analizar_y_graficar_casos_de_estudio(codigos_productos, df_ventas_completo, 
             ax.set_xlabel("Período (Mes)", fontsize=14, color='#222222')
         # --- FIN DE LA MODIFICACIÓN ---
         
-        ylabel = "Cantidad de producto vendido (unidades)" if target_column == 'cantidad' else "Monto de venta (Gs.)"
+        if anonimizar:
+            ylabel = ("Demanda relativa (media = 1)" if target_column == 'cantidad'
+                      else "Monto de venta relativo (media = 1)")
+        else:
+            ylabel = "Cantidad de producto vendido (unidades)" if target_column == 'cantidad' else "Monto de venta (Gs.)"
         ax.set_ylabel(ylabel, fontsize=14, color='#222222')
         ax.grid(False)
         sns.despine(ax=ax)
@@ -1084,10 +1097,13 @@ def analizar_y_graficar_casos_de_estudio(codigos_productos, df_ventas_completo, 
         if pd.isna(valor_metrica):
             metric_name = metric_col.split('_')[0]
             
-        file_name_prefix = f"{target_column}_{metric_name}_{valor_metrica:.2f}_{mejor_modelo}_{codigo}_{nombre_limpio}"
+        if anonimizar:
+            file_name_prefix = f"{target_column}_{metric_name}_{valor_metrica:.2f}_{mejor_modelo}_{etiqueta_anonima.replace(' ', '_')}"
+        else:
+            file_name_prefix = f"{target_column}_{metric_name}_{valor_metrica:.2f}_{mejor_modelo}_{codigo}_{nombre_limpio}"
         base_path = os.path.join(figures_dir, file_name_prefix)
-        
-        print(f" - Guardando gráficos para '{nombre_articulo}' ({codigo}):")
+
+        print(f" - Guardando gráficos para '{nombre_articulo}'" + ("" if anonimizar else f" ({codigo})") + ":")
         
         fig_path_png = f"{base_path}.png"
         try:
@@ -1104,3 +1120,22 @@ def analizar_y_graficar_casos_de_estudio(codigos_productos, df_ventas_completo, 
             print(f"   - Error al guardar EPS: {e}")
         
         plt.close(fig)
+
+def seleccionar_casos_de_estudio(df_resultados, winning_col='modelo_ganador_MASE',
+                                 metric_col='MASE_ganador', threshold=1.0, n_fallos=2):
+    """
+    Selección automática de casos para la auditoría visual (alternativa reproducible
+    al muestreo dirigido de la tesis):
+    - por cada modelo ganador, el producto predecible (métrica < threshold) con mejor métrica;
+    - n_fallos productos no predecibles (métrica >= threshold) más cercanos al umbral.
+    Devuelve una lista de códigos de producto (str).
+    """
+    df = df_resultados.dropna(subset=[winning_col, metric_col]).copy()
+    df['codigo_producto'] = df['codigo_producto'].astype(str)
+    exitos = (df[df[metric_col] < threshold]
+              .sort_values(metric_col)
+              .groupby(winning_col, sort=False).head(1))
+    fallos = df[df[metric_col] >= threshold].sort_values(metric_col).head(n_fallos)
+    codigos = exitos['codigo_producto'].tolist() + fallos['codigo_producto'].tolist()
+    print(f"Selección automática: {len(exitos)} casos de éxito y {len(fallos)} de fallo.")
+    return codigos

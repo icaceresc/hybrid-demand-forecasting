@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this code or build on these results, please cite the thesis."
+title: "Hybrid demand forecasting and inventory segmentation (thesis code)"
+type: software
+authors:
+  - family-names: "Cáceres Candia"
+    given-names: "Ignacio Isaias"
+license: MIT
+repository-code: "https://github.com/icaceresc/tesis-prediccion-demanda"
+keywords:
+  - demand forecasting
+  - inventory management
+  - MASE
+  - SARIMA
+  - KNN
+  - time series
+  - CRISP-DM
+preferred-citation:
+  type: thesis
+  title: "Diseño de un Marco de Decisión Logística mediante Pronóstico Híbrido y Segmentación de Inventario: Caso de Estudio en el Sector de Distribución Ferretero"
+  authors:
+    - family-names: "Cáceres Candia"
+      given-names: "Ignacio Isaias"
+  institution:
+    name: "Universidad Paraguayo Alemana"
+    city: "San Lorenzo"
+    country: "PY"
+  thesis-type: "Undergraduate thesis, Industrial Engineering"
+  year: 2025
